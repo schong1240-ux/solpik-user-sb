@@ -2401,6 +2401,13 @@ body.choosing .bottomnav{display:none}
 .sb-back{font-weight:900;color:var(--green-d);font-size:.14rem;padding:.04rem 0}
 .sb-exit{grid-column:1/-1;margin-top:.04rem;margin-bottom:.12rem}
 .sb-exit .btn{width:100%;min-height:.58rem;font-size:.17rem}
+.bottomnav button{min-width:0}
+.bottomnav button span{white-space:nowrap}
+@media(max-width:599px){
+  .bottomnav{padding-left:.02rem;padding-right:.02rem}
+  .bottomnav button{padding-left:0;padding-right:0;font-size:.105rem;letter-spacing:-.02em}
+  .bottomnav button svg{width:.22rem;height:.22rem}
+}
 @media(min-width:1024px){
   .bottomnav{position:fixed;left:0;top:0;bottom:0;width:1.7rem;max-width:1.7rem;flex-direction:column;justify-content:flex-start;padding:.3rem .12rem;border-top:none;border-right:.02rem solid var(--line);margin:0}
   .bottomnav button{flex:none;width:100%;justify-content:flex-start}
@@ -8494,7 +8501,7 @@ function sbRenderGrowthAll(){
   if(!daily.length&&!mocks.length){
     return sbEmptyHtml("아직 리포트가 없어요",
       "1차시를 끝내면 영역별 정답률과 성적 추이가 여기에 나와요.",
-      "1차시 시작하기","next-lesson");
+      "1차시 시작하기","next-lesson")+sbOrgHtml();
   }
   var est=sbGrowthEstimate();
   var days=sbDayGroups();
@@ -9555,6 +9562,80 @@ resetLearningHistory=function(){
     if(view==="about")sbRenderMy();
     if(view==="mock")sbRenderMockChoice();
   };
+})();
+
+/* ---- 휴대폰 뒤로 가기: 끝난 시험으로 돌아가지 않게 ----
+   화면 전환을 브라우저 기록에 남기되, 시험→리포트와 리포트→홈은
+   기록을 교체(replace)해서 시험/리포트 화면이 뒤로 가기 기록에
+   남지 않게 한다. 리포트에서 뒤로 가기를 누르면 홈으로 가고,
+   홈으로 간 뒤 뒤로 가기를 눌러도 홈에 머문다.
+   풀다 만 시험은 기록에 남아 뒤로/앞으로 오갈 수 있고,
+   이어하기 동선은 그대로다. */
+(function sbBackGuard(){
+  var navigating=false;   /* popstate로 화면을 바꾸는 중 */
+  var stayHome=false;     /* 리포트에서 홈으로 온 뒤: 뒤로 가도 홈 유지 */
+  function curView(){
+    var on=document.querySelector(".view.on");
+    return on?on.id.replace(/^view-/,""):"home";
+  }
+  function setState(view,replace){
+    try{
+      history[replace?"replaceState":"pushState"](
+        {sbView:view},"",location.href);
+    }catch(e){}
+  }
+  var prevShow=show;
+  show=function(view){
+    var prev=curView();
+    prevShow(view);
+    if(navigating)return;
+    if(view===prev)return;
+    if(view==="result"&&prev==="quiz"){
+      /* 시험 기록을 리포트 기록으로 교체: 뒤로 가면 시험이 아니라 홈 */
+      setState("result",true);
+    }else if(view==="quiz"&&prev==="result"){
+      /* 리포트에서 다음 차시 시작: 리포트 기록을 시험으로 교체 */
+      stayHome=false;
+      setState("quiz",true);
+    }else if(view==="home"&&prev==="result"){
+      /* 리포트 기록을 홈으로 교체 + 뒤로 가도 홈에 머물기 */
+      stayHome=true;
+      setState("home",true);
+    }else{
+      if(view!=="home")stayHome=false;
+      setState(view,false);
+    }
+  };
+  window.addEventListener("popstate",function(e){
+    var target=e.state&&e.state.sbView;
+    var cur=curView();
+    /* 끝난 시험으로는 절대 돌아가지 않는다 */
+    if(target==="quiz"&&(!S.quiz||S.quiz.finished)){
+      target="home";
+    }
+    /* 리포트에서 뒤로 가기 = 홈으로 */
+    if(cur==="result"&&target!=="home")target="home";
+    /* 리포트에서 홈으로 온 뒤 뒤로 가기 = 홈에 머물기 */
+    if(stayHome&&cur==="home"&&target!=="home")target="home";
+    if(!target){
+      /* 기록이 없는 처음 진입점으로 돌아온 경우: 리포트/홈이면 홈 유지 */
+      if(cur==="result"||(stayHome&&cur==="home")){
+        navigating=true;prevShow("home");navigating=false;
+        setState("home",false);
+      }
+      return;
+    }
+    navigating=true;
+    show(target);
+    navigating=false;
+    if(target==="home"&&(cur==="result"||stayHome)){
+      /* 홈 기록을 다시 쌓아 다음 뒤로 가기도 홈에 머물게 한다 */
+      stayHome=true;
+      setState("home",false);
+    }
+  });
+  /* 처음 화면을 기록에 남긴다 (loadHistory 뒤 show()가 다시 맞춘다) */
+  setState(curView(),true);
 })();
 /* 전역 클릭 처리 */
 document.addEventListener("click",function(e){
