@@ -7365,7 +7365,9 @@ function openReportQuestion(pos,r){
     html+=writePromptHtml(q)+
       '<div class="rq-box">'+writeCompareHtml(q,r.writeText,r.writeDetail)+'</div>'+
       '<div class="rq-box"><b>해설</b><br>'+
-      escHtml(q.explain).replace(/\n/g,"<br>")+'</div>';
+      escHtml(q.explain).replace(/\n/g,"<br>")+'</div>'+
+      '<div class="sb-btnrow"><button type="button" class="btn ghost" data-sb-lecture-type="'+
+      escHtml(q.area+"|"+q.type)+'">관련 강의 · '+q.area+' '+escHtml(q.type)+'</button></div>';
     $("#report-q-body").innerHTML=html;
     openSheet("report-q");
     $("#sheet-title").textContent=lab("title").split("{n}").join(pos+1);
@@ -7413,6 +7415,8 @@ function openReportQuestion(pos,r){
   if(q.vocab&&q.vocab.length)
     html+='<div class="rq-box rq-vocab"><b>어휘</b>'+
       q.vocab.map(escHtml).join("<br>")+'</div>';
+  html+='<div class="sb-btnrow"><button type="button" class="btn ghost" data-sb-lecture-type="'+
+    escHtml(q.area+"|"+q.type)+'">관련 강의 · '+q.area+' '+escHtml(q.type)+'</button></div>';
   $("#report-q-body").innerHTML=html;
   openSheet("report-q");
   $("#sheet-title").textContent=lab("title").split("{n}").join(pos+1);
@@ -8409,7 +8413,7 @@ function sbRenderMock(ev,fresh){
     s:"내일부터 복습 탭에 나와요.",act:"review-wrong"});
   if(unanswered)next3.push({t:"시간 줄이기",s:"집중모드로 60초 안에 푸는 연습을 해요.",act:"next-lesson"});
   else if(wrongTypes.length>1)next3.push({t:wrongTypes[1].area+" "+wrongTypes[1].type+" 채우기",
-    s:"두 번째로 약한 유형이에요.",act:"lecture"});
+    s:"두 번째로 약한 유형이에요.",act:"lecture",area:wrongTypes[1].area,type:wrongTypes[1].type});
   $("#view-result").innerHTML='<div class="sb-grid">'+
     '<section class="card sb-span3">'+
     (fresh?"":'<button type="button" class="sb-back" data-sb-go="growth-mock">‹ 모의고사 리포트 목록</button>')+
@@ -8444,12 +8448,12 @@ function sbRenderMock(ev,fresh){
     '<section class="card"><h2>지난 시험과 비교</h2>'+compareHtml+'</section>'+
     '<section class="card sb-span2"><h2>'+sbGoalLabel()+'까지 이렇게 해 봐요</h2>'+
     '<div class="sb-list">'+next3.map(function(n,i){
-      return '<button type="button" class="sb-item" data-sb-act="'+n.act+'"><b>'+(i+1)+'</b>'+
+      return '<button type="button" class="sb-item" '+(n.act==="lecture"&&n.area?'data-sb-lecture-type="'+sbEsc(n.area+"|"+n.type)+'"':'data-sb-act="'+n.act+'"')+'><b>'+(i+1)+'</b>'+
       '<span class="grow"><b>'+sbEsc(n.t)+'</b><small>'+sbEsc(n.s)+'</small></span><em>›</em></button>';
     }).join("")+'</div>'+
     '<div class="sb-btnrow"><button type="button" class="btn" data-sb-act="next-lesson">맞춤 학습 이어가기</button></div>'+
     '<h2 style="margin-top:.14rem">더 볼 것</h2><div class="sb-list">'+
-    '<button type="button" class="sb-item" data-sb-go="lecture"><span class="grow"><b>관련 강의 보기</b>'+
+    '<button type="button" class="sb-item" '+(wrongTypes.length?'data-sb-lecture-type="'+sbEsc(wrongTypes[0].area+"|"+wrongTypes[0].type)+'"':'data-sb-go="lecture"')+'><span class="grow"><b>관련 강의 보기</b>'+
     (wrongTypes.length?'<small>'+sbEsc(wrongTypes[0].type)+'</small>':"")+'</span><em>›</em></button>'+
     '<button type="button" class="sb-item" data-sb-go="growth"><span class="grow"><b>나의 성장 기록 보기</b><small>모의고사와 일일학습을 함께 봐요</small></span><em>›</em></button>'+
     '<button type="button" class="sb-item" data-sb-go="mock"><span class="grow"><b>다음 모의고사 고르기</b><small>1/3 · Half · Full</small></span><em>›</em></button>'+
@@ -9102,28 +9106,56 @@ function sbRenderWriting(){
       }).join("")+'</div>'
       :'<p class="sb-note">아직 첨삭 기록이 없어요.</p>')+'</section></div>';
 }
-function sbLectureList(){
+/* 강의(LEC): 스토리보드 하단 메뉴의 강의는 읽기·듣기·쓰기 탭으로 구분한다.
+   리포트·해설에서 관련 강의로 들어오면 해당 영역 탭이 선택된 채 열린다.
+   TOPIK I(T1)에서는 쓰기가 없어 쓰기 탭을 숨긴다. */
+var sbLectureTab="읽기";
+function sbLectureAreas(){
+  return sbTrack()==="I"?["읽기","듣기"]:["읽기","듣기","쓰기"];
+}
+function sbLectureList(area){
   var mastery=sbMasteryAll(),out=[];
-  ["듣기","읽기"].forEach(function(area){
+  (area?[area]:sbLectureAreas()).forEach(function(ar){
     var types={};
     QUESTIONS.forEach(function(q){
-      if(q.area===area)types[q.type]=(types[q.type]||0)+1;});
+      if(q.area===ar)types[q.type]=(types[q.type]||0)+1;});
     Object.keys(types).forEach(function(type){
-      var m=mastery[area+"|"+type];
-      out.push({area:area,type:type,count:types[type],
+      var m=mastery[ar+"|"+type];
+      out.push({area:ar,type:type,count:types[type],
         rate:m?m.rate:null,n:m?m.n:0,
-        done:!!SB.lecturesDone[area+"|"+type]});
+        done:!!SB.lecturesDone[ar+"|"+type]});
     });});
+  /* 약한 유형 우선 정렬은 탭 안에서 유지 */
   out.sort(function(a,b){
     var ra=a.rate==null?2:a.rate,rb=b.rate==null?2:b.rate;
     return ra-rb;});
   return out;
 }
-function sbRenderLecture(){
-  var list=sbLectureList();
+function sbRenderLecture(area){
+  if(area&&sbLectureAreas().indexOf(area)>=0)sbLectureTab=area;
+  if(sbLectureAreas().indexOf(sbLectureTab)<0)sbLectureTab="읽기";
+  var list=sbLectureList(sbLectureTab);
+  var tabs='<div class="sb-subtabs" role="tablist" aria-label="강의 영역">'+
+    sbLectureAreas().map(function(a){
+      return '<button type="button" role="tab" data-sb-lecture-tab="'+a+'" class="'+
+        (a===sbLectureTab?"sel":"")+'" aria-selected="'+(a===sbLectureTab)+'">'+a+'</button>';
+    }).join("")+'</div>';
+  var steps="";
+  if(sbLectureTab==="쓰기"){
+    steps='<div class="sb-list" style="margin:.1rem 0">'+[
+      ["STEP 1","51·52번 빈칸 채우기","앞뒤 문장과 이어지는 표현을 한 문장으로 써요."],
+      ["STEP 2","53번 자료 설명","조사 소개 → 변화 비교 → 원인과 전망 순서로 200~300자."],
+      ["STEP 3","54번 의견 쓰기","안내 질문 3개에 모두 답하고 문단을 나눠 600~700자."],
+      ["STEP 4","모범답안과 비교","핵심 표현이 빠졌는지, 글자 수와 구성이 맞는지 확인해요."],
+      ["STEP 5","고쳐 쓰기","첨삭 기록에서 처음 점수와 고친 뒤 점수를 비교해요."]
+    ].map(function(st){
+      return '<div class="sb-item"><b>'+st[0]+'</b><span class="grow"><b>'+st[1]+
+        '</b><small>'+st[2]+'</small></span></div>';}).join("")+'</div>';
+  }
   $("#view-lecture").innerHTML='<div class="sb-grid">'+
-    '<section class="card sb-span3"><h2>강의</h2>'+
-    '<p class="sub">유형별 대표 강의예요. 약한 유형부터 위에 나와요. 강의를 끝내면 별동전 3개를 받아요.</p>'+
+    '<section class="card sb-span3"><h2>강의</h2>'+tabs+
+    '<p class="sub">'+sbLectureTab+' 유형별 대표 강의예요. 약한 유형부터 위에 나와요. 강의를 끝내면 별동전 3개를 받아요.</p>'+
+    steps+
     '<div class="sb-list" style="margin-top:.1rem">'+list.map(function(v){
       return '<button type="button" class="sb-item" data-sb-lecture-type="'+
         sbEsc(v.area+"|"+v.type)+'"><span class="grow"><b>'+v.area+' · '+sbEsc(v.type)+
@@ -9133,19 +9165,29 @@ function sbRenderLecture(){
     }).join("")+'</div></section></div>';
 }
 function sbOpenLecture(area,type){
+  /* 관련 강의 진입: 해당 영역 탭이 선택된 강의 화면 뒤에서 열린다 */
+  if(sbLectureAreas().indexOf(area)>=0)sbLectureTab=area;
+  if($("#view-lecture")&&!$("#view-lecture").classList.contains("on"))show("lecture");
+  else sbRenderLecture(area);
   var qs=QUESTIONS.filter(function(q){return q.area===area&&q.type===type;});
   var sample=qs[0];
   var vocab=[];
   qs.forEach(function(q){(q.vocab||[]).forEach(function(v){
     if(vocab.length<8&&vocab.indexOf(v)<0)vocab.push(v);});});
   var done=!!SB.lecturesDone[area+"|"+type];
+  var guide=area==="쓰기"
+    ? '1. 문제를 읽고 무엇을 써야 하는지 확인해요.\n'+
+      '2. 51·52번은 앞뒤 문장과 이어지는 한 문장으로, 53번은 조사 소개 → 변화 비교 → 원인과 전망 순서로, 54번은 안내 질문에 모두 답하며 문단을 나눠 써요.\n'+
+      '3. 모범답안과 비교해 빠진 핵심 표현과 글자 수를 확인하고 고쳐 써요.\n\n'
+    : '1. 먼저 문제를 읽고 무엇을 묻는지 확인해요.\n'+
+      '2. 지문·대화에서 근거가 되는 부분을 찾아요.\n'+
+      '3. 보기마다 근거와 맞는지 하나씩 지워 나가요.\n\n';
   sbOverlay('<h2>'+area+' · '+sbEsc(type)+'</h2>'+
     '<p class="sb-note">대표 강의 · 이 유형 문항 '+qs.length+'개</p>'+
-    '<div class="sb-lecture-body">'+
-    '1. 먼저 문제를 읽고 무엇을 묻는지 확인해요.\n'+
-    '2. 지문·대화에서 근거가 되는 부분을 찾아요.\n'+
-    '3. 보기마다 근거와 맞는지 하나씩 지워 나가요.\n\n'+
-    (sample?"[대표 문항]\n"+sbEsc(sample.title)+"\n\n[해설]\n"+sbEsc(sample.explain||""):"")+
+    '<div class="sb-lecture-body">'+guide+
+    (sample?"[대표 문항]\n"+sbEsc(sample.topic?sample.topic+"\n":"")+sbEsc(sample.title)+
+      "\n\n[해설]\n"+sbEsc(sample.explain||""):"")+
+    (sample&&sample.model?"\n\n[모범답안]\n"+sbEsc(sample.model):"")+
     (vocab.length?"\n\n[어휘]\n"+vocab.map(function(v){
       return Array.isArray(v)?v[0]+": "+v[1]:String(v);}).join("\n"):"")+
     '</div><div class="sb-btnrow">'+
@@ -9721,12 +9763,15 @@ document.addEventListener("click",function(e){
     var results=ev2?sbEvResults(ev2):(sbCurrentEv?sbEvResults(sbCurrentEv):[]);
     if(results[pos]){currentReport={results:results};openReportQuestion(pos,results[pos]);}
     return;}
+  if(el=closest("[data-sb-lecture-tab]")){
+    SFX.click();sbRenderLecture(el.dataset.sbLectureTab);return;}
   if(el=closest("[data-sb-type]")){
     var tp=el.dataset.sbType.split("|");
     sbOpenLecture(tp[0],tp[1]);return;}
   if(el=closest("[data-sb-lecture-type]")){
     var lp=el.dataset.sbLectureType.split("|");
-    sbCloseOverlay();sbOpenLecture(lp[0],lp[1]);return;}
+    sbCloseOverlay();if(typeof closeSheet==="function")closeSheet();
+    sbOpenLecture(lp[0],lp[1]);return;}
   if(el=closest("[data-sb-lecture-done]")){
     var key=el.dataset.sbLectureDone;
     if(!SB.lecturesDone[key]){SB.lecturesDone[key]=true;SB.coins+=3;sbSave();
