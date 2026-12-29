@@ -2399,6 +2399,8 @@ body.choosing .bottomnav{display:none}
 .sb-word-opt.right{background:#e9f9ef;border-color:#1a9e54}.sb-word-opt.wrong{background:var(--red-bg);border-color:var(--red)}
 .sb-lecture-body{font-size:.155rem;line-height:1.75;white-space:pre-wrap;word-break:keep-all}
 .sb-back{font-weight:900;color:var(--green-d);font-size:.14rem;padding:.04rem 0}
+.sb-exit{grid-column:1/-1;margin-top:.04rem;margin-bottom:.12rem}
+.sb-exit .btn{width:100%;min-height:.58rem;font-size:.17rem}
 @media(min-width:1024px){
   .bottomnav{position:fixed;left:0;top:0;bottom:0;width:1.7rem;max-width:1.7rem;flex-direction:column;justify-content:flex-start;padding:.3rem .12rem;border-top:none;border-right:.02rem solid var(--line);margin:0}
   .bottomnav button{flex:none;width:100%;justify-content:flex-start}
@@ -8164,6 +8166,10 @@ function sbAruLine(results){
   return sbEsc(wrong[0].type)+" 문제를 조금 더 풀면 점수가 빨리 올라가. 강의도 준비해 뒀어!";
 }
 
+function sbExitHtml(){
+  return '<section class="card sb-span3 sb-exit">'+
+    '<button type="button" class="btn" data-sb-go="home">홈으로 가기</button></section>';
+}
 /* ---- 일일학습 리포트 RSLT-01~05 / T1-03 ---- */
 var sbCurrentEv=null,sbCurrentFresh=false;
 function sbStarsFor(acc){return acc>=90?3:acc>=50?2:1;}
@@ -8222,7 +8228,6 @@ function sbRenderDaily(ev,fresh){
         (freeLeft>0?"이번 차시 무료 "+freeLeft+"번 · 53번 또는 54번":"별동전 20개부터")+
         '</small></span><em>›</em></button>':"")+
       '<button type="button" class="sb-item" data-sb-go="growth"><span class="grow"><b>나의 성장 기록 보기</b><small>지난 7일의 정답률과 비교해요</small></span><em>›</em></button>'+
-      '<button type="button" class="sb-item" data-sb-go="home"><span class="grow"><b>홈으로 가기</b></span><em>›</em></button>'+
       '</div></section>';
   }else{
     nextHtml='<section class="card"><h2>다른 날 리포트 보기</h2>'+
@@ -8243,7 +8248,7 @@ function sbRenderDaily(ev,fresh){
       '<div class="mascot-row" style="margin-top:.12rem"><img class="face" src="'+
       imgSrc("piki-blue")+'" alt="파랑 아루" style="width:.62rem;height:.65rem">'+
       '<div class="bubble">'+sbAruLine(results)+'</div></div></section>':"")+
-    nextHtml+'</div>';
+    nextHtml+sbExitHtml()+'</div>';
   show("result");
 }
 /* ---- 모의고사 리포트 MOCK-02~05 / T1-04·05 ---- */
@@ -8441,7 +8446,7 @@ function sbRenderMock(ev,fresh){
     (wrongTypes.length?'<small>'+sbEsc(wrongTypes[0].type)+'</small>':"")+'</span><em>›</em></button>'+
     '<button type="button" class="sb-item" data-sb-go="growth"><span class="grow"><b>나의 성장 기록 보기</b><small>모의고사와 일일학습을 함께 봐요</small></span><em>›</em></button>'+
     '<button type="button" class="sb-item" data-sb-go="mock"><span class="grow"><b>다음 모의고사 고르기</b><small>1/3 · Half · Full</small></span><em>›</em></button>'+
-    '</div></section></div>';
+    '</div></section>'+sbExitHtml()+'</div>';
   show("result");
   var tabs=$("#sb-mock-area-tabs");
   if(tabs)tabs.addEventListener("click",function(e){
@@ -9430,7 +9435,7 @@ function sbRenderGrowth(){
     '<div class="page-title"><img src="'+imgSrc("piki-blue")+'" alt="파랑 아루">'+
     '<div><h2>성장기록</h2><p>일일학습과 모의고사를 모아 그동안의 변화를 보여줘요.</p></div></div>'+
     sbTrackToggleHtml()+sbGrowthTabsHtml()+
-    '<div class="sb-grid">'+body+'</div>';
+    '<div class="sb-grid">'+body+sbExitHtml()+'</div>';
   var form=$("#sb-class-form");
   if(form)form.addEventListener("submit",function(e){
     e.preventDefault();
