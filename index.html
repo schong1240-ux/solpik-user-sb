@@ -5374,6 +5374,8 @@ function answerDiagWriting(yes){
 function showDiagWritingPrompt(){
   var quiz=S.quiz;
   if(!diagWritingPromptNeeded(quiz))return false;
+  /* 마지막 문제를 채점해 해설을 본 상태(checked)에서 제출을 눌렀을 때만 */
+  if(!quiz.checked)return false;
   quiz.writingPromptPending=true;quiz.advancing=false;
   stopQTimer(true);pauseSolveTimer();stopListenPlayer();
   saveHistory();
@@ -5464,9 +5466,8 @@ function beginMock(_ignoredWriting,diagMode){
   }
   S.quiz.advancing=false;
   show("quiz");renderQuestion();renderStats();saveHistory();
-  /* 제출 질문이 떠 있는 채로 나갔다 돌아오면 질문부터 다시 보여준다 */
-  if(S.quiz.writingPromptPending&&nextUnanswered(S.quiz,S.quiz.i)<0)
-    showDiagWritingPrompt();
+  /* 쓰기 선택은 자동으로 띄우지 않는다. 마지막 문제 해설을 먼저 보고
+     제출하기를 눌러야 쓰기 선택이 나온다(나갔다 돌아와도 마찬가지) */
 }
 /* 3일 진단 하루를 마치면 홈 일정표로 돌아온다. 다음 날은 일정표의
    시작 버튼으로 연다(날짜를 강제하지 않아 같은 날 이어서도 된다) */
@@ -5877,6 +5878,11 @@ function showFeedback(q,ok){
   setFeedbackLayout(true);
   var btn=$("#btn-check");
   btn.textContent=checkNextLabel(quiz);
+  /* 진단 마지막 해설이 뜬 시각: 같은 탭이 제출로 이어져 해설을
+     가리지 않게 아래 클릭 처리에서 짧게 막는다 */
+  if(typeof diagWritingPromptNeeded==="function"&&
+     diagWritingPromptNeeded(quiz)&&nextUnanswered(quiz,quiz.i)<0)
+    quiz.diagFeedbackAt=Date.now();
   btn.disabled=false;btn.classList.add("ready");
   btn.style.background=ok?"":"var(--red)";
   btn.style.boxShadow=ok?"":"0 .05rem 0 var(--red-d)";
@@ -7373,7 +7379,13 @@ function gradeAnswer(timedOut){
 }
 $("#btn-check").addEventListener("click",function(){
   var quiz=S.quiz;if(!quiz||quiz.advancing)return;
-  if(quiz.checked){nextQuestion();return;}
+  if(quiz.checked){
+    /* 진단 마지막 문제: 해설을 보고 제출하기를 눌러야 쓰기 선택이
+       나온다. 해설이 뜨자마자 이어진 탭은 제출로 보지 않는다 */
+    if(diagWritingPromptNeeded(quiz)&&nextUnanswered(quiz,quiz.i)<0&&
+       quiz.diagFeedbackAt&&Date.now()-quiz.diagFeedbackAt<600)return;
+    nextQuestion();return;
+  }
   gradeAnswer(false);
 });
 var advanceTimer=null;
