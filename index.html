@@ -6137,8 +6137,8 @@ function createWriteEditor(root,q,state,onChange){
     }).join("")
     :'<div class="wr-paper"><div class="wr-scroll"><div class="wr-grid"></div></div></div>')+
     '<div class="wr-tools"><span class="wr-hint">'+
-    (isLine?"입력줄을 눌러 고르고, 아래 키보드로 한 문장씩 쓰세요"
-           :"원고지 규칙이 자동으로 적용돼요")+'</span>'+
+    (isLine?"입력줄을 눌러 고르고, 아래 키보드나 컴퓨터 키보드로 한 문장씩 쓰세요"
+           :"원고지 규칙이 자동으로 적용돼요 · 컴퓨터 키보드도 돼요")+'</span>'+
     (isLine?kbSelectHtml:'<span class="wr-cols"><button type="button" class="wr-colbtn" data-cols="10">한 줄 10칸</button>'+
     '<button type="button" class="wr-colbtn" data-cols="20">한 줄 20칸</button></span>')+
     '</div>'+
@@ -6657,10 +6657,36 @@ function createWriteEditor(root,q,state,onChange){
   }
   /* 다른 곳에서 쓴 답안을 원고지 칸에 채운다. 원고지 규칙(들여쓰기·
      띄어쓰기·부호·숫자 두 자리 한 칸)은 입력할 때와 똑같이 적용된다 */
-  function fillText(text){
-    if(readonly)return 0;
+  /* 컴퓨터 키보드 화살표는 문제 이동이 아니라 글자 커서 이동이다 */
+  function moveCursor(dir){
+    if(readonly)return;
     var p=part();
-    resetCells(p);p.comp=null;p.lastDigit=-1;p.cursor=1;
+    if(isLine&&(dir==="up"||dir==="down")){
+      commit(p);
+      state.active=(state.active+(dir==="down"?1:state.parts.length-1))%state.parts.length;
+      var np=part();np.cursor=Math.min(nCells-1,lastIndex(np)+1);
+      render();onChange();return;
+    }
+    var step=dir==="left"?-1:dir==="right"?1:dir==="up"?-cols(p):cols(p);
+    moveTo(Math.max(0,Math.min(nCells-1,p.cursor+step)));
+  }
+  function deleteForward(){
+    if(readonly)return;
+    var p=part();
+    if(p.comp){p.comp=null;render();onChange();return;}
+    p.lastDigit=-1;
+    if(p.cells[p.cursor])p.cells[p.cursor]="";
+    render();onChange();
+  }
+  function cursorHomeEnd(end){
+    if(readonly)return;
+    var p=part();
+    if(isLine){moveTo(end?Math.min(nCells-1,lastIndex(p)+1):0);return;}
+    var rowStart=Math.floor(p.cursor/cols(p))*cols(p);
+    moveTo(end?Math.min(nCells-1,rowStart+cols(p)-1):rowStart);
+  }
+  function feedText(text){
+    var p=part();
     filling=true;
     var src=String(text||"").replace(/\r\n?/g,"\n");
     for(var i=0;i<src.length;i++){
@@ -6692,6 +6718,18 @@ function createWriteEditor(root,q,state,onChange){
     filling=false;
     render();onChange();
     return charCount(p);
+  }
+  /* 커서 위치에 그대로 이어 쓴다(붙여넣기·완성된 글자 입력용).
+     원고지 규칙은 자체 키보드 입력과 똑같이 적용된다 */
+  function insertText(text){
+    if(readonly||!text)return 0;
+    return feedText(text);
+  }
+  function fillText(text){
+    if(readonly)return 0;
+    var p=part();
+    resetCells(p);p.comp=null;p.lastDigit=-1;p.cursor=1;
+    return feedText(text);
   }
   if(!isLine){
     var fileBtn=root.querySelector(".wr-file-btn");
@@ -6792,24 +6830,89 @@ function createWriteEditor(root,q,state,onChange){
     },
     setReadonly:function(v){readonly=!!v;render();},
     inputConsonant:inputConsonant,inputVowel:inputVowel,
-    inputSymbol:inputSymbol,backspace:backspace,space:space,enter:enter
+    inputSymbol:inputSymbol,backspace:backspace,space:space,enter:enter,
+    insertText:insertText,moveCursor:moveCursor,
+    deleteForward:deleteForward,cursorHomeEnd:cursorHomeEnd
   };
 }
-/* PC 실제 키보드로도 자음·모음을 바로 칠 수 있게 한다 */
+/* 컴퓨터(물리) 키보드: 쓰기 입력 · 선택형 1~4 · 화살표 문제 이동.
+   한글 IME가 켜져 있으면 keydown의 key가 "Process"로 와서 자모를
+   알 수 없으므로, 두벌식 배열 그대로 물리 키 위치(code)로 읽는다.
+   자체 키보드와 같은 입력 함수를 쓰므로 조합·원고지 규칙·저장이
+   그대로 동기화된다 */
+var WR_PHYS_KEYS={KeyQ:["ㅂ","ㅃ"],KeyW:["ㅈ","ㅉ"],KeyE:["ㄷ","ㄸ"],
+  KeyR:["ㄱ","ㄲ"],KeyT:["ㅅ","ㅆ"],KeyY:["ㅛ"],KeyU:["ㅕ"],KeyI:["ㅑ"],
+  KeyO:["ㅐ","ㅒ"],KeyP:["ㅔ","ㅖ"],KeyA:["ㅁ"],KeyS:["ㄴ"],KeyD:["ㅇ"],
+  KeyF:["ㄹ"],KeyG:["ㅎ"],KeyH:["ㅗ"],KeyJ:["ㅓ"],KeyK:["ㅏ"],KeyL:["ㅣ"],
+  KeyZ:["ㅋ"],KeyX:["ㅌ"],KeyC:["ㅊ"],KeyV:["ㅍ"],KeyB:["ㅠ"],KeyN:["ㅜ"],
+  KeyM:["ㅡ"]};
+function quizOverlayOpen(){
+  return !!document.querySelector(
+    "#diag-write-overlay.on,#sb-overlay.on,#sheet-wrap.on");
+}
 document.addEventListener("keydown",function(e){
+  if(!S.quiz||!$("#view-quiz").classList.contains("on"))return;
+  if(quizOverlayOpen())return;
+  var tag=(e.target&&e.target.tagName)||"";
+  if(tag==="INPUT"||tag==="SELECT"||tag==="TEXTAREA"||
+     (e.target&&e.target.isContentEditable))return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  var k=e.key,ed=activeWriteEditor;
+  /* 쓰기 입력 중: 화살표는 글자 커서 이동, 숫자·글자는 입력 */
+  if(ed&&!S.quiz.checked){
+    if(k==="Backspace"){e.preventDefault();ed.backspace();return;}
+    if(k==="Delete"){e.preventDefault();ed.deleteForward();return;}
+    if(k==="Enter"){e.preventDefault();ed.enter();return;}
+    if(k===" "){e.preventDefault();ed.space();return;}
+    if(k==="Tab"){e.preventDefault();ed.enter();return;}
+    if(k==="ArrowLeft"||k==="ArrowRight"||k==="ArrowUp"||k==="ArrowDown"){
+      e.preventDefault();
+      ed.moveCursor(k.slice(5).toLowerCase());return;
+    }
+    if(k==="Home"||k==="End"){
+      e.preventDefault();ed.cursorHomeEnd(k==="End");return;
+    }
+    if(WR_CHO.indexOf(k)>=0){e.preventDefault();ed.inputConsonant(k);return;}
+    if(WR_JUNG.indexOf(k)>=0){e.preventDefault();ed.inputVowel(k);return;}
+    var phys=WR_PHYS_KEYS[e.code];
+    if(phys){
+      e.preventDefault();
+      var jamo=(e.shiftKey&&phys[1])?phys[1]:phys[0];
+      if(WR_CHO.indexOf(jamo)>=0)ed.inputConsonant(jamo);
+      else ed.inputVowel(jamo);
+      return;
+    }
+    /* IME가 완성한 음절을 그대로 주는 경우 */
+    if(k.length===1&&k>="가"&&k<="힣"){
+      e.preventDefault();ed.insertText(k);return;
+    }
+    if(k.length===1&&!/[a-zA-Z]/.test(k)){
+      e.preventDefault();ed.inputSymbol(k);return;
+    }
+    return;
+  }
+  /* 선택형: 숫자 1~4로 보기 선택(그림 보기도 화면 순서대로).
+     채점 뒤 해설 화면에서는 숫자가 작동하지 않는다 */
+  if(!S.quiz.checked&&/^[1-4]$/.test(k)){
+    var opt=$$("#q-body .opt")[+k-1];
+    if(opt){e.preventDefault();opt.click();}
+    return;
+  }
+  /* 문제 이동: ← 이전 문제, → 다음 문제(번호 줄 이동과 같은 동선) */
+  if(k==="ArrowLeft"||k==="ArrowRight"){
+    e.preventDefault();
+    goToQuestion(S.quiz.i+(k==="ArrowRight"?1:-1));
+  }
+});
+/* 쓰기 화면에서 컴퓨터 키보드 붙여넣기(Ctrl+V)도 커서 위치에 들어간다 */
+document.addEventListener("paste",function(e){
   var ed=activeWriteEditor;
   if(!ed||!S.quiz||S.quiz.checked)return;
-  if(!$("#view-quiz").classList.contains("on"))return;
+  if(!$("#view-quiz").classList.contains("on")||quizOverlayOpen())return;
   var tag=(e.target&&e.target.tagName)||"";
-  if(tag==="INPUT"||tag==="SELECT"||tag==="TEXTAREA")return;
-  if(e.metaKey||e.ctrlKey||e.altKey)return;
-  var k=e.key;
-  if(k==="Backspace"){e.preventDefault();ed.backspace();}
-  else if(k==="Enter"){e.preventDefault();ed.enter();}
-  else if(k===" "){e.preventDefault();ed.space();}
-  else if(WR_CHO.indexOf(k)>=0)ed.inputConsonant(k);
-  else if(WR_JUNG.indexOf(k)>=0)ed.inputVowel(k);
-  else if(k.length===1&&/[0-9.,?!%:;()\-'"\/]/.test(k))ed.inputSymbol(k);
+  if(tag==="INPUT"||tag==="TEXTAREA"||(e.target&&e.target.isContentEditable))return;
+  var text=e.clipboardData&&e.clipboardData.getData("text");
+  if(text){e.preventDefault();ed.insertText(text);}
 });
 var writeSaveTimer=null;
 function queueWriteSave(){
