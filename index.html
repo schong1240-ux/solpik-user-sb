@@ -2232,7 +2232,7 @@ body.feedback-open .checkbar #btn-check{flex:none}
 .wr-up-group{display:flex;gap:3px;flex:none;background:var(--green-bg);
   border-radius:999px;padding:2px}
 .wr-up-group .wr-upbtn{height:32px;border-color:transparent}
-body.write-open .wr-up-group .wr-upbtn{height:24px;padding:0 9px}
+body.write-open .wr-up-group .wr-upbtn{height:24px;padding:0 7px}
 .wr-tools .wr-hint{flex:1;min-width:0;line-height:1.35}
 .wr-paste-actions,body.write-open .wr-paste-actions{justify-content:space-between}
 /* 키보드 선택 메뉴: 두 자판 중 고르고, 고른 쪽에 ✓가 붙는다 */
@@ -6086,10 +6086,11 @@ function defaultWriteState(q){
 }
 var activeWriteEditor=null;
 /* 자판 선택(자음·모음 분리 / 두벌식)은 기기에 저장해 다음에
-   쓰기 문제를 열 때도 고른 자판 그대로 나온다 */
+   쓰기 문제를 열 때도 고른 자판 그대로 나온다.
+   처음 쓰는 사람은 평소 키보드 배열인 두벌식이 기본이다 */
 var KB_LAYOUT_KEY="solpik-kb-layout";
-var kbLayout="sep";
-try{if(localStorage.getItem(KB_LAYOUT_KEY)==="dubeol")kbLayout="dubeol";}catch(e){}
+var kbLayout="dubeol";
+try{if(localStorage.getItem(KB_LAYOUT_KEY)==="sep")kbLayout="sep";}catch(e){}
 function saveKbLayout(){
   try{localStorage.setItem(KB_LAYOUT_KEY,kbLayout);}catch(e){}
 }
@@ -6140,7 +6141,8 @@ function createWriteEditor(root,q,state,onChange){
     '<div class="wr-tools"><span class="wr-hint">'+
     (isLine?"입력줄을 눌러 고르고, 아래 키보드나 컴퓨터 키보드로 한 문장씩 쓰세요"
            :"원고지 규칙이 자동으로 적용돼요 · 컴퓨터 키보드도 돼요")+'</span>'+
-    (isLine?kbSelectHtml:'<span class="wr-cols"><button type="button" class="wr-colbtn" data-cols="10">한 줄 10칸</button>'+
+    (isLine?kbSelectHtml+'<button type="button" class="wr-upbtn wr-copy-btn">복사</button>'
+           :'<span class="wr-cols"><button type="button" class="wr-colbtn" data-cols="10">한 줄 10칸</button>'+
     '<button type="button" class="wr-colbtn" data-cols="20">한 줄 20칸</button></span>')+
     '</div>'+
     /* 버튼 줄: 왼쪽 키보드 선택, 오른쪽 붙여넣기·TXT 파일 올리기 묶음.
@@ -6148,6 +6150,7 @@ function createWriteEditor(root,q,state,onChange){
     (isLine?"":'<div class="wr-up">'+kbSelectHtml+
       '<span class="wr-up-group">'+
       '<button type="button" class="wr-upbtn wr-paste-btn">붙여넣기</button>'+
+      '<button type="button" class="wr-upbtn wr-copy-btn">복사</button>'+
       '<button type="button" class="wr-upbtn wr-file-btn">TXT 파일 올리기</button>'+
       '</span>'+
       '<input type="file" class="wr-file" accept=".txt,text/plain" hidden></div>'+
@@ -6233,6 +6236,44 @@ function createWriteEditor(root,q,state,onChange){
          kbSelectWrap&&!kbSelectWrap.contains(e.target))closeKbMenu();
     });
   }
+  /* 복사: 원고지/입력줄 내용을 문단 나눔까지 살려 클립보드로.
+     조합 중인 글자도 포함하고, 빈 글이면 알린다 */
+  function copyableText(){
+    state.parts.forEach(function(p){
+      if(p.comp&&p.cursor<nCells){p.cells[p.cursor]=wrCompChar(p.comp);p.comp=null;}
+    });
+    if(isLine){
+      var lines=state.parts.map(function(p,i){
+        var t=logicalItems(p).items.map(function(it){return it.br?"\n":it.t;}).join("").trim();
+        return t?(i===0?"㉠ ":"㉡ ")+t:"";
+      }).filter(Boolean);
+      return lines.join("\n");
+    }
+    return logicalItems(state.parts[0]).items.map(function(it){
+      return it.br?"\n":it.t;
+    }).join("").trim();
+  }
+  var copyBtn=root.querySelector(".wr-copy-btn");
+  if(copyBtn)copyBtn.addEventListener("click",function(){
+    var text=copyableText();
+    render();onChange();
+    if(!text){toast("아직 쓴 글이 없어요.");copyBtn.blur();return;}
+    function done(){toast("복사됐어요.");copyBtn.blur();}
+    function fallback(){
+      var ta=document.createElement("textarea");
+      ta.value=text;ta.setAttribute("readonly","");
+      ta.style.position="fixed";ta.style.opacity="0";
+      document.body.appendChild(ta);ta.select();
+      var ok=false;
+      try{ok=document.execCommand("copy");}catch(e){}
+      document.body.removeChild(ta);
+      if(ok)done();else toast("복사가 막혔어요. 글을 길게 눌러 복사해 주세요.");
+      copyBtn.blur();
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    }else fallback();
+  });
   function part(){return state.parts[state.active];}
   function cols(p){return isLine?999:(p.cols||20);}
   /* 목표 글자 수보다 길게 붙여넣거나 써도 내용이 잘리지 않게
